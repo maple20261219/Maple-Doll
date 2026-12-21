@@ -1,0 +1,354 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="description" content="MapleSchool 冒险岛纸娃娃装扮模拟器：926款发型8色混染、350款脸型22种表情、皇家/点券装扮价格汇总与透明PNG导出" />
+  <meta property="og:title" content="MapleSchool纸娃娃" />
+  <meta property="og:description" content="MapleSchool 自由搭配发型混染、脸型美瞳、皇家商城点装，实时汇总皇家点预算，手机与电脑直接可用！" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <title>MapleSchool纸娃娃</title>
+  <link rel="stylesheet" href="./style.css?v=16" />
+  <link rel="preload" href="./data/boot.json?v=16" as="fetch" crossorigin />
+  <link rel="preload" href="./data/atlas/Hair_0.png?v=16" as="fetch" crossorigin />
+</head>
+<body>
+  <div id="app">
+    <!-- Main Responsive Shell (Mobile: Top Stage + Bottom Sidebar/Grid; Desktop: Left Stage + Right Sidebar/Grid) -->
+    <main class="shell">
+      <!-- ==================== PREVIEW STAGE ZONE ==================== -->
+      <section class="stage-zone">
+        <div class="canvas-stage bg-white" id="canvasStage">
+          <canvas id="avatarCanvas"></canvas>
+
+          <!-- Top-Left Floating Stack (matching reference UI) -->
+          <div class="float-col float-left">
+            <button class="pill-brand" id="btnBudgetBadge" title="查看当前穿戴与皇家预算">
+              <span class="pb-ico">👤</span>
+              <span id="topBudgetText">MapleSchool纸娃娃</span>
+            </button>
+            <button class="float-btn" data-drawer="feature" title="肤色、耳型、发型混染、脸型美瞳">
+              <span class="fb-ico">✨</span><span>特征</span>
+            </button>
+            <button class="float-btn" data-drawer="emotion" title="切换22种面部表情与自动眨眼">
+              <span class="fb-ico">☺</span><span>表情</span>
+            </button>
+            <button class="float-btn" data-drawer="action" title="切换站立/行走/坐姿/背面等动作">
+              <span class="fb-ico">▷</span><span>动作</span>
+            </button>
+            <button class="float-btn" id="btnFloatCapOcc" title="切换帽子是否按游戏规则遮挡头顶发丝">
+              <span class="fb-ico">🎩</span><span id="capOccLabel">帽遮</span>
+            </button>
+          </div>
+
+          <!-- Top-Right Floating Stack (matching reference UI) -->
+          <div class="float-col float-right">
+            <div class="server-pill" id="serverBadge" title="点击切换舞台背景">MapleSchool</div>
+            <div class="royal-sum-pill" id="royalSumPill" title="点击查看详细穿搭清单与预算">👑 0 皇家</div>
+            <button class="float-btn" data-drawer="bg" title="切换舞台背景与导出设置">
+              <span class="fb-ico">⚙</span><span>设置</span>
+            </button>
+            <button class="float-btn" data-drawer="equipped" title="查看当前穿戴清单与皇家点预算">
+              <span class="fb-ico">👕</span><span>清单</span>
+              <em class="mini-badge hidden" id="equippedBadge">0</em>
+            </button>
+            <button class="float-btn" data-drawer="presets" title="查看或切换已保存的穿搭方案">
+              <span class="fb-ico">☰</span><span>方案</span>
+            </button>
+            <button class="float-btn" id="btnShareLink" title="复制H5穿搭分享链接（好友点开直看同款）">
+              <span class="fb-ico">🔗</span><span>分享</span>
+            </button>
+            <button class="float-btn" id="btnExportPng" title="导出透明背景PNG高清图">
+              <span class="fb-ico">⬇</span><span>导出</span>
+            </button>
+          </div>
+
+          <!-- Stage Bottom Floating Mini Controls (Left: Clear/Random/Copy + Zoom/Flip) -->
+          <div class="stage-bottom-tools">
+            <div class="tool-row">
+              <button class="sq-btn" id="btnClearEquips" title="卸下所有服装（保留发型和脸型）">🧹</button>
+              <button class="sq-btn" id="btnRandomHairFace" title="随机换发型与脸型">🎲</button>
+              <button class="sq-btn" id="btnRandomAll" title="随机生成一套皇家穿搭">✨</button>
+              <button class="sq-btn" id="btnCopyIds" title="复制穿搭清单与皇家价格">📋</button>
+            </div>
+            <div class="tool-row">
+              <button class="mini-ico" id="btnFlip" title="左右翻转">⇄</button>
+              <button class="mini-ico" id="btnZoomOut" title="缩小">⊖</button>
+              <span class="zoom-txt" id="zoomLabel">1x</span>
+              <button class="mini-ico" id="btnZoomIn" title="放大">⊕</button>
+              <button class="mini-ico" id="btnResetView" title="居中重置">⌖</button>
+              <button class="mini-ico active" id="btnPlayPause" title="播放/暂停动画">⏸</button>
+            </div>
+          </div>
+
+          <!-- Stage Bottom-Right Current Hair/Face Compact Tag -->
+          <div class="stage-hud-mini" id="stageHud"></div>
+
+          <!-- Loading Pill -->
+          <div class="stage-loading hidden" id="stageLoading">加载中...</div>
+        </div>
+
+        <!-- Outfit Name & Save Bar (matching reference: ✏ 芙莉莲 | [保存] [另存] [新建]) -->
+        <div class="name-bar">
+          <div class="name-input-wrap">
+            <span class="edit-ico">✎</span>
+            <input type="text" id="outfitNameInput" value="我的纸娃娃" maxlength="24" placeholder="输入造型名称..." />
+          </div>
+          <div class="name-actions">
+            <button class="act-btn act-primary" id="btnSavePreset" title="保存当前造型到方案">💾 保存</button>
+            <button class="act-btn" id="btnSaveAsPreset" title="另存为新方案">📑 另存</button>
+            <button class="act-btn" id="btnNewOutfit" title="清空服装新建造型">＋ 新建</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== WARDROBE PICKER ZONE ==================== -->
+      <section class="wardrobe-zone">
+        <!-- Left Vertical Category Rail (matching reference left rail!) -->
+        <nav class="cat-rail" id="catRail"></nav>
+
+        <!-- Right Search + Filters + 4-Column Dense Card Grid -->
+        <div class="wardrobe-main">
+          <!-- Search & Gender + Quick Filter Row -->
+          <div class="search-bar-row">
+            <div class="search-wrap">
+              <input type="text" id="searchInput" placeholder="搜索装扮名称..." />
+              <button class="search-x hidden" id="btnClearSearch">✕</button>
+            </div>
+            <div class="gender-seg" id="genderSeg" title="筛选男女装扮">
+              <button class="gs-btn active" data-g="all">全</button>
+              <button class="gs-btn gs-f" data-g="F">♀女</button>
+              <button class="gs-btn gs-m" data-g="M">♂男</button>
+            </div>
+            <button class="icon-chip" id="btnQuickRoyal" title="切换仅看皇家装扮">👑</button>
+            <button class="icon-chip" id="btnQuickSort" title="切换排序（皇家优先/最新/价格）">⇅</button>
+            <button class="icon-chip" id="btnQuickFav" title="仅看已收藏">☆</button>
+          </div>
+
+          <!-- Contextual Sub-Strip: Hair Dye / Face Lens / Skin Ears / Royal Shop Filter -->
+          <div class="sub-strip" id="subStrip">
+            <!-- Hair Dye Compact Bar -->
+            <div class="dye-strip hidden" id="hairStudioBar">
+              <div class="dye-line">
+                <span class="s-lbl">发色</span>
+                <div class="swatch-line" id="hairColorSwatches"></div>
+                <label class="mix-chk"><input type="checkbox" id="chkHairMix" /><span>混染</span></label>
+              </div>
+              <div class="dye-line hidden" id="hairMixRow">
+                <span class="s-lbl">混色</span>
+                <div class="swatch-line" id="hairMixSwatches"></div>
+                <input type="range" id="hairMixRatio" min="0" max="100" value="50" />
+                <span class="ratio-num" id="hairMixRatioVal">50%</span>
+              </div>
+            </div>
+
+            <!-- Face Lens Compact Bar -->
+            <div class="dye-strip hidden" id="faceStudioBar">
+              <div class="dye-line">
+                <span class="s-lbl">瞳色</span>
+                <div class="swatch-line" id="faceColorSwatches"></div>
+                <label class="mix-chk"><input type="checkbox" id="chkFaceMix" /><span>混瞳</span></label>
+              </div>
+              <div class="dye-line hidden" id="faceMixRow">
+                <span class="s-lbl">混色</span>
+                <div class="swatch-line" id="faceMixSwatches"></div>
+                <input type="range" id="faceMixRatio" min="0" max="100" value="50" />
+                <span class="ratio-num" id="faceMixRatioVal">50%</span>
+              </div>
+            </div>
+
+            <!-- Skin Ear Bar -->
+            <div class="dye-strip hidden" id="skinStudioBar">
+              <div class="dye-line">
+                <span class="s-lbl">耳型</span>
+                <div class="seg-pills" id="earSelect">
+                  <button class="sp active" data-ear="human">人耳</button>
+                  <button class="sp" data-ear="elf">精灵耳</button>
+                  <button class="sp" data-ear="flora">翼人耳</button>
+                  <button class="sp" data-ear="highflora">高翼耳</button>
+                </div>
+                <span class="coupon-mini">皇家护肤券 10皇家</span>
+              </div>
+            </div>
+
+            <!-- Weapon Filter Bar -->
+            <div class="dye-strip hidden" id="weaponStudioBar">
+              <div class="dye-line">
+                <div class="seg-pills" id="weaponFilterGroup">
+                  <button class="sp active" data-wf="all">全部武器</button>
+                  <button class="sp" data-wf="cash">点装武器</button>
+                  <button class="sp" data-wf="normal">普通武器</button>
+                </div>
+                <select id="weaponTypeSelect" class="inline-sel hidden"></select>
+              </div>
+            </div>
+
+            <!-- Shop Tier Filter + Compact Pager Row -->
+            <div class="filter-meta-row" id="shopMetaRow">
+              <div class="shop-tabs" id="shopFilterRow"></div>
+              <div class="mini-pager" id="pagerTop"></div>
+            </div>
+          </div>
+
+          <!-- Scrollable 4-Column Dense Card Grid (+ Bottom Pager Inside Scroll!) -->
+          <div class="grid-scroll" id="gridScroll">
+            <div class="item-grid" id="itemGrid"></div>
+            <div class="grid-bottom-bar">
+              <span class="count-lbl" id="gridCountText">加载中...</span>
+              <div class="mini-pager" id="pagerBottom"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== SLIDE-UP DRAWER SHEET ==================== -->
+    <div class="drawer-backdrop hidden" id="drawerBackdrop"></div>
+    <aside class="drawer hidden" id="drawer">
+      <div class="drawer-head">
+        <h3 id="drawerTitle">面板</h3>
+        <button class="drawer-close" id="btnCloseDrawer">✕</button>
+      </div>
+      <div class="drawer-body" id="drawerBody">
+        <!-- Drawer: 特征 (Hair Dye / Face Lens / Skin / Ears / Cap Occlusion) -->
+        <div class="drawer-pane hidden" id="pane-feature">
+          <div class="d-sec">
+            <div class="d-sec-head"><span>肤色 (18种)</span><span class="d-muted" id="drawerSkinName">2000</span></div>
+            <div class="d-skin-row" id="drawerSkinGrid"></div>
+          </div>
+          <div class="d-sec">
+            <div class="d-sec-head"><span>耳型 & 帽子遮挡</span></div>
+            <div class="d-flex-row">
+              <div class="seg-pills" id="drawerEarSelect">
+                <button class="sp active" data-ear="human">人耳</button>
+                <button class="sp" data-ear="elf">精灵</button>
+                <button class="sp" data-ear="flora">翼人</button>
+                <button class="sp" data-ear="highflora">高翼</button>
+              </div>
+              <button class="sp-toggle active" id="btnCapOcclusion">🎩 帽子遮挡发丝</button>
+            </div>
+          </div>
+          <div class="d-sec">
+            <div class="d-sec-head"><span>发型染色 / 混染</span><span class="d-muted">皇家理发券 1皇家/次 (60币指定)</span></div>
+            <div class="dye-line">
+              <span class="s-lbl">主色</span>
+              <div class="swatch-line" id="dHairSwatches"></div>
+              <label class="mix-chk"><input type="checkbox" id="dChkHairMix" /><span>混染</span></label>
+            </div>
+            <div class="dye-line hidden" id="dHairMixRow">
+              <span class="s-lbl">混色</span>
+              <div class="swatch-line" id="dHairMixSwatches"></div>
+              <input type="range" id="dHairMixRatio" min="0" max="100" value="50" />
+              <span class="ratio-num" id="dHairMixRatioVal">50%</span>
+            </div>
+          </div>
+          <div class="d-sec">
+            <div class="d-sec-head"><span>脸型美瞳 / 混瞳</span><span class="d-muted">皇家整形券 1皇家/次 (30币指定)</span></div>
+            <div class="dye-line">
+              <span class="s-lbl">主色</span>
+              <div class="swatch-line" id="dFaceSwatches"></div>
+              <label class="mix-chk"><input type="checkbox" id="dChkFaceMix" /><span>混瞳</span></label>
+            </div>
+            <div class="dye-line hidden" id="dFaceMixRow">
+              <span class="s-lbl">混色</span>
+              <div class="swatch-line" id="dFaceMixSwatches"></div>
+              <input type="range" id="dFaceMixRatio" min="0" max="100" value="50" />
+              <span class="ratio-num" id="dFaceMixRatioVal">50%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Drawer: 表情 -->
+        <div class="drawer-pane hidden" id="pane-emotion">
+          <div class="d-flex-row" style="margin-bottom:8px;">
+            <span class="d-muted">点击表情实时预览</span>
+            <button class="sp-toggle active" id="btnAutoBlink">👁 自动眨眼</button>
+          </div>
+          <div class="emo-grid" id="emotionPills"></div>
+        </div>
+
+        <!-- Drawer: 动作 -->
+        <div class="drawer-pane hidden" id="pane-action">
+          <div class="d-flex-row" style="margin-bottom:10px;">
+            <div class="seg-pills">
+              <button class="sp" id="btnPrevFrame">‹ 上一帧</button>
+              <button class="sp active" id="btnDrawerPlay">⏸ 播放中</button>
+              <button class="sp" id="btnNextFrame">下一帧 ›</button>
+            </div>
+            <span class="d-muted" id="frameIndicator">1/3</span>
+            <button class="sp-toggle" id="btnDrawerFlip">⇄ 左右翻转</button>
+          </div>
+          <div class="action-grid" id="actionGrid"></div>
+        </div>
+
+        <!-- Drawer: 设置 (背景 & 导出倍率 & 排序) -->
+        <div class="drawer-pane hidden" id="pane-bg">
+          <div class="d-sec">
+            <div class="d-sec-head"><span>舞台背景</span></div>
+            <div class="bg-choice-row" id="bgChoiceRow">
+              <button class="bg-choice active" data-bg="white">⬜ 纯白画布</button>
+              <button class="bg-choice" data-bg="checker">🏁 透明棋盘</button>
+              <button class="bg-choice" data-bg="maple">🌤 枫叶晴空</button>
+              <button class="bg-choice" data-bg="dark">🌙 暗色影棚</button>
+              <button class="bg-choice" data-bg="green">🟩 绿幕抠图</button>
+            </div>
+          </div>
+          <div class="d-sec">
+            <div class="d-sec-head"><span>PNG 导出清晰度</span></div>
+            <div class="seg-pills" id="exportScalePills">
+              <button class="sp" data-sc="1">1x 原像素</button>
+              <button class="sp" data-sc="2">2x</button>
+              <button class="sp active" data-sc="3">3x 清晰</button>
+              <button class="sp" data-sc="4">4x 高清</button>
+            </div>
+          </div>
+          <div class="d-sec">
+            <div class="d-sec-head"><span>列表排序方式</span></div>
+            <div class="seg-pills wrap-pills" id="sortPills">
+              <button class="sp active" data-sort="royal_first">👑 皇家优先</button>
+              <button class="sp" data-sort="id_desc">最新上架</button>
+              <button class="sp" data-sort="price_asc">价格低→高</button>
+              <button class="sp" data-sort="price_desc">价格高→低</button>
+              <button class="sp" data-sort="id_asc">经典款优先</button>
+              <button class="sp" data-sort="name">名称排序</button>
+            </div>
+          </div>
+          <div class="d-sec">
+            <div class="d-muted" id="serverStats">正在加载 MapleSchool 装扮图鉴...</div>
+          </div>
+        </div>
+
+        <!-- Drawer: 当前穿戴与皇家预算清单 -->
+        <div class="drawer-pane hidden" id="pane-equipped">
+          <div class="budget-card">
+            <div class="bc-top">
+              <span class="bc-royal" id="budgetRoyal">👑 皇家装扮: 0 点</span>
+              <span class="bc-nx" id="budgetNx">🎫 点券: 0</span>
+            </div>
+            <div class="bc-note" id="budgetNote">另：皇家理发券 1点 / 皇家整形券 1点 / 皇家护肤券 10点</div>
+          </div>
+          <div class="d-flex-row" style="margin:8px 0;">
+            <button class="act-btn act-primary" id="btnDrawerCopy">📋 复制完整清单(含价格)</button>
+            <button class="act-btn" id="btnDrawerShare">🔗 复制分享链接</button>
+            <button class="act-btn" id="btnDrawerClear">🧹 卸下服装</button>
+          </div>
+          <div class="equipped-list" id="equippedList"></div>
+        </div>
+
+        <!-- Drawer: 穿搭方案 -->
+        <div class="drawer-pane hidden" id="pane-presets">
+          <div class="d-flex-row" style="margin-bottom:8px;">
+            <span class="d-muted">保存在本地浏览器，随时一键切换</span>
+            <button class="act-btn act-primary" id="btnDrawerSave">＋ 保存当前</button>
+          </div>
+          <div class="preset-list" id="presetList"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="./app.js?v=16"></script>
+</body>
+</html>
