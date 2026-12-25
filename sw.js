@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mpd-v16';
+const CACHE_NAME = 'mpd-v18';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

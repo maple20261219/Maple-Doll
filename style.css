@@ -795,6 +795,13 @@ html, body {
   image-rendering: pixelated;
   object-fit: contain;
 }
+.thumb-wrap img.loose-thumb {
+  width: auto;
+  height: auto;
+  max-width: 54px;
+  max-height: 54px;
+  image-rendering: pixelated;
+}
 .atlas-thumb {
   width: 56px;
   height: 56px;

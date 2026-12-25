@@ -106,11 +106,12 @@
   const DEFAULT_HAIR_COLORS = [0, 1, 2, 3, 4, 5, 6, 7];
   const DEFAULT_FACE_COLORS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
   const PAGE_SIZE = 60;
-  const DATA_VER = '16';
+  const DATA_VER = '18';
   const CAN_HOVER = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: hover)').matches;
 
   const state = {
     isStatic: false,
+    thumbMode: 'atlas',
     tileSize: 56,
     meta: null,
     zOrder: {},
@@ -377,7 +378,7 @@
     return arr;
   }
 
-  function expandCompactCatalog(cat, rawList, perAtlas, gridCols) {
+  function expandCompactCatalog(cat, rawList, perAtlas, gridCols, isLoose) {
     if (!rawList || rawList.length === 0) return [];
     // Backward compatible: if items already have full `id` key, return as-is
     if (rawList[0].id !== undefined) return rawList;
@@ -391,9 +392,9 @@
         shop: r.s === 1 ? 'royal' : (r.s === 2 ? 'normal' : 'none'),
         price: r.p || 0,
         gender: r.g || 'U',
-        a: [Math.floor(idx / perAtlas), cell % gridCols, Math.floor(cell / gridCols)],
         sh: r.h
       };
+      if (!isLoose) item.a = [Math.floor(idx / perAtlas), cell % gridCols, Math.floor(cell / gridCols)];
       if (r.b != null) item.baseId = r.b;
       if (r.r) item.rawName = r.r;
       if (cat === 'Hair') item.colors = r.c || DEFAULT_HAIR_COLORS;
@@ -412,11 +413,13 @@
     staticCatalogsProm = apiJson(`./data/catalogs.json?v=${DATA_VER}`).then(data => {
       if (data && data.cats) {
         if (data.tile) state.tileSize = data.tile;
+        const isLoose = (data.thumbMode === 'loose' || state.thumbMode === 'loose');
+        if (isLoose) state.thumbMode = 'loose';
         const perAtlas = data.per || 100;
         const gridCols = data.cols || 10;
         const wasPartial = hairPage1Only;
         for (const cat of Object.keys(data.cats)) {
-          indexCatalog(cat, expandCompactCatalog(cat, data.cats[cat], perAtlas, gridCols));
+          indexCatalog(cat, expandCompactCatalog(cat, data.cats[cat], perAtlas, gridCols, isLoose));
         }
         staticCatalogsLoaded = true;
         hairPage1Only = false;
@@ -964,7 +967,7 @@
   // Gently pre-warm sheet 0 Atlas PNGs AFTER full catalog loads via retrying Blob loader
   let atlasWarmStarted = false;
   function warmTopAtlases() {
-    if (!state.isStatic || atlasWarmStarted) return;
+    if (!state.isStatic || state.thumbMode === 'loose' || atlasWarmStarted) return;
     atlasWarmStarted = true;
     const isMob = window.innerWidth <= 900;
     const queue = isMob
@@ -1602,6 +1605,10 @@
 
   // --- UI Renderers (NO raw item IDs shown anywhere!) ---
   function renderThumbHtml(cat, item, liveId) {
+    if (state.isStatic && (state.thumbMode === 'loose' || (item && !item.a))) {
+      const id = item ? item.id : (liveId || 0);
+      return `<img class="loose-thumb" src="./data/thumb/${encodeURIComponent(cat)}/${id}.png?v=${DATA_VER}" loading="lazy" alt="" onerror="if(!this.dataset.r){this.dataset.r='1';this.src=this.src.split('&r=')[0]+'&r=1';}" />`;
+    }
     if (state.isStatic && item && item.a) {
       const [sh, col, row] = item.a;
       const ts = state.tileSize || 56;
@@ -1809,18 +1816,29 @@
         sel.appendChild(opt);
       }
     } else sel.classList.add('hidden');
+    if (state.activeCat === 'Weapon') {
+      const grpHidden = $('weaponFilterGroup').classList.contains('hidden');
+      $('weaponStudioBar').classList.toggle('hidden', grpHidden && sel.classList.contains('hidden'));
+    }
   }
 
   function updateSubStrips() {
     $('hairStudioBar').classList.toggle('hidden', state.activeCat !== 'Hair');
     $('faceStudioBar').classList.toggle('hidden', state.activeCat !== 'Face');
     $('skinStudioBar').classList.toggle('hidden', state.activeCat !== 'Skin');
-    $('weaponStudioBar').classList.toggle('hidden', state.activeCat !== 'Weapon');
+    if (state.activeCat === 'Weapon') {
+      const weps = state.catalogs.Weapon || [];
+      const hasNormalWep = weps.some(x => !x.cash);
+      $('weaponFilterGroup').classList.toggle('hidden', !hasNormalWep);
+      if (!hasNormalWep && state.weaponFilter !== 'all') state.weaponFilter = 'all';
+      updateWeaponTypeSelector();
+    } else {
+      $('weaponStudioBar').classList.add('hidden');
+    }
     $('shopMetaRow').classList.toggle('hidden', state.activeCat === 'Skin');
 
     if (state.activeCat === 'Hair') renderHairDyeBars();
     if (state.activeCat === 'Face') renderFaceLensBars();
-    if (state.activeCat === 'Weapon') updateWeaponTypeSelector();
     if (state.activeCat !== 'Skin') renderShopFilterRow();
   }
 
@@ -1839,12 +1857,22 @@
         { k: 'normal', cls: 'st-normal', label: isMob ? '经典' : `经典 ${nCnt}`, tip: `经典款 (${nCnt})` }
       ];
     } else {
+      const shopOnly = !!(state.meta && state.meta.shopOnly);
       tabs = [
-        { k: 'all', cls: '', label: isMob ? '全部' : `全部 ${total}`, tip: `全部 (${total})` },
-        { k: 'royal', cls: 'st-royal', label: isMob ? '👑皇家' : `👑皇家 ${rCnt}`, tip: `皇家商城 (${rCnt})` },
-        { k: 'normal', cls: 'st-normal', label: isMob ? '点券' : `点券 ${nCnt}`, tip: `点券商城 (${nCnt})` },
-        { k: 'none', cls: '', label: isMob ? '非商城' : `非商城 ${oCnt}`, tip: `非商城 (${oCnt})` }
+        { k: 'all', cls: '', label: isMob ? '全部' : `全部 ${total}`, tip: `全部 (${total})` }
       ];
+      if (!shopOnly || rCnt > 0) {
+        tabs.push({ k: 'royal', cls: 'st-royal', label: isMob ? '👑皇家' : `👑皇家 ${rCnt}`, tip: `皇家商城 (${rCnt})` });
+      }
+      if (!shopOnly || nCnt > 0) {
+        tabs.push({ k: 'normal', cls: 'st-normal', label: isMob ? '点券' : `点券 ${nCnt}`, tip: `点券商城 (${nCnt})` });
+      }
+      if (!shopOnly && oCnt > 0) {
+        const isCosm = !!(state.meta && state.meta.cosmeticOnly);
+        const oLbl = isCosm ? (isMob ? '限定' : `限定/活动 ${oCnt}`) : (isMob ? '非商城' : `非商城 ${oCnt}`);
+        const oTip = isCosm ? `限定/活动装扮 (${oCnt})` : `非商城 (${oCnt})`;
+        tabs.push({ k: 'none', cls: '', label: oLbl, tip: oTip });
+      }
     }
     if (!tabs.some(t => t.k === state.shopFilter)) state.shopFilter = 'all';
 
@@ -2707,8 +2735,8 @@
       if (!isLocalHost && 'serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
-      // Kick Hair_0 atlas fetch immediately in parallel with boot.json (matches <link rel="preload">)
-      loadAtlasBlobUrl('Hair', 0);
+      // Only kick Hair_0 atlas fetch when index.html preloads Atlas mode (skip in loose-thumb mode -> 0 404s!)
+      if (document.querySelector('link[href*="Hair_0.png"]')) loadAtlasBlobUrl('Hair', 0);
       // Single ~35KB (~13KB gz) preloaded boot.json gives FULL first paint in 1 RTT!
       boot = await apiJson(`./data/boot.json?v=${DATA_VER}`);
       if (boot && boot.meta && boot.meta.zmap) {
@@ -2724,6 +2752,7 @@
       }
       if (!meta || !meta.zmap) { $('serverStats').textContent = '无法加载装扮图鉴'; return; }
       state.tileSize = meta.tile || 56;
+      state.thumbMode = meta.thumbMode || 'atlas';
     }
 
     state.meta = meta;
@@ -2733,7 +2762,8 @@
 
     const totalRoyalEqp = Object.entries(meta.royalCounts || {}).filter(([k]) => k !== 'Hair' && k !== 'Face').reduce((a, [, v]) => a + v, 0);
     const chairCnt = (meta.counts && meta.counts.Chair) ? ` · 椅子 ${meta.counts.Chair} 款` : '';
-    $('serverStats').textContent = `MapleSchool 装扮图鉴 · 发型 ${meta.counts.Hair} 款 · 脸型 ${meta.counts.Face} 款${chairCnt} · 皇家装扮 ${totalRoyalEqp} 件`;
+    const modeTag = meta.shopOnly ? '（仅商城精简版）' : (meta.cosmeticOnly ? '（去普通属性装备版）' : '');
+    $('serverStats').textContent = `MapleSchool 装扮图鉴${modeTag} · 发型 ${meta.counts.Hair} 款 · 脸型 ${meta.counts.Face} 款${chairCnt} · 皇家装扮 ${totalRoyalEqp} 件`;
 
     renderCatRail();
     renderActionGrid();
